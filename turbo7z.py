@@ -362,6 +362,21 @@ class SevenJob:
     def running(self):
         return self.t1 is None
 
+    def scanning_path(self):
+        """Ordner/Datei, die 7-Zip gerade offen hat (sichtbar machen, solange es 0 % zeigt)."""
+        fd_dir = f"/proc/{self.proc.pid}/fd"
+        try:
+            for fd in os.listdir(fd_dir):
+                try:
+                    p = os.readlink(os.path.join(fd_dir, fd))
+                except OSError:
+                    continue
+                if p.startswith("/") and not p.startswith("/dev/") and not p.startswith(self.out):
+                    return p
+        except OSError:
+            pass
+        return ""
+
     def ok(self):
         return self.proc.returncode == 0
 
@@ -998,6 +1013,10 @@ class UI:
         y = 5
         if job.current and not final:
             self.put(y, 1, "Datei:   " + job.current)
+        elif isinstance(job, SevenJob) and not final and pct == 0:
+            where = job.scanning_path()
+            self.put(y, 1, "7-Zip liest erst die Dateiliste ein (1 Kern, danach packen alle) … "
+                     + (os.path.relpath(where, os.path.dirname(job.out)) if where else ""), self.col("warn"))
         y += 1
         self.put(y, 1, f"Eingabe: {human(done_b)} / " + (human(total) if total else "… wird gezählt"))
         y += 1
